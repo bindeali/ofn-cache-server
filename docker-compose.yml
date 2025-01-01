@@ -1,0 +1,8 @@
+services:
+  ofn-vocabulary-cache-server:
+    container_name: ofn-vocabulary-cache-server
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3330:3330"
