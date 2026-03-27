@@ -4,5 +4,16 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    environment:
+      - VOCABULARY_HOME=/usr/voc
     ports:
       - "3330:3330"
+  showit:
+    container_name: showit
+    build:
+      context: showit
+      dockerfile: Dockerfile
+    environment:
+      - REACT_APP_SPARQL_ENDPOINT=http://ofn-vocabulary-cache-server:3330/ds
+    ports:
+      - 80:80

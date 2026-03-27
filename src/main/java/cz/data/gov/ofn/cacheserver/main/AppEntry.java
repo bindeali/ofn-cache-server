@@ -21,7 +21,7 @@ import java.util.Objects;
 public class AppEntry {
     public static void main(String[] args) {
         List<String> rdfExtensions = Arrays.asList("ttl", "jsonld");
-        String folderPath = "";
+        String folderPath = System.getenv("VOCABULARY_HOME");
         File folder = new File(folderPath);
         Dataset ds = DatasetFactory.create();
         for (final File file : Objects.requireNonNull(folder.listFiles())) {
@@ -47,9 +47,9 @@ public class AppEntry {
                 .enableCors(true)
                 .build();
         server.start();
-
+        System.out.println("Server started");
+        System.out.println("Available vocabularies:");
         Iterator<Resource> it = ds.listModelNames();
         while (it.hasNext()) System.out.println(it.next().getURI());
-        System.out.println("Server started");
     }
 }
