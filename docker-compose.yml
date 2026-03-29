@@ -1,19 +1,22 @@
+name: ofn-showit
 services:
-  ofn-vocabulary-cache-server:
-    container_name: ofn-vocabulary-cache-server
+  cache-server:
+    container_name: cache-server
     build:
       context: .
       dockerfile: Dockerfile
-    environment:
-      - VOCABULARY_HOME=/usr/voc
+      args:
+        GIT_REPO: ${GIT_REPO}
+        GIT_BRANCH: ${GIT_BRANCH}
     ports:
       - "3330:3330"
   showit:
     container_name: showit
     build:
-      context: showit
-      dockerfile: Dockerfile
-    environment:
-      - REACT_APP_SPARQL_ENDPOINT=http://ofn-vocabulary-cache-server:3330/ds
+      context: .
+      dockerfile: ShowitDockerfile
+      args:
+        REACT_APP_SPARQL_ENDPOINT: ${REACT_APP_SPARQL_ENDPOINT}
+        REACT_APP_SINGLE_VOCABULARY_MODE: ${REACT_APP_SINGLE_VOCABULARY_MODE}
     ports:
       - 80:80
