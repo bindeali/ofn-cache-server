@@ -9,7 +9,7 @@ ENV LC_ALL=C.UTF-8
 COPY voc ${VOCABULARY_HOME}
 COPY src /usr/src/app/src
 COPY pom.xml /usr/src/app
-RUN mvn -f /usr/src/app/pom.xml clean package
+RUN mvn -q -f /usr/src/app/pom.xml clean package
 RUN cp /usr/src/app/target/ofn-cache-server-1.0-SNAPSHOT.jar /usr/app/app.jar
 EXPOSE 3330
 CMD ["java","-jar","/usr/app/app.jar"]

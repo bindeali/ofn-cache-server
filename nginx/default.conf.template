@@ -1,0 +1,36 @@
+
+server {
+    listen 80;
+    server_name  localhost;
+
+    client_max_body_size 512M;
+    add_header Access-Control-Allow-Origin *;
+
+    location = /terminologický-slovník {
+        return 302 /terminologický-slovník/;
+    }
+
+    location = /terminologický-slovník/ds {
+        proxy_pass http://cache-server:3330/ds;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }
+
+    location /terminologický-slovník/ {
+        rewrite ^/terminologický-slovník/(.*)$ /$1 break;
+        proxy_pass http://showit/;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Prefix /terminologický-slovník;
+        proxy_cache_bypass $http_upgrade;
+#       expires 30d;
+    }
+
+    location /health-check {
+        return 200;
+        access_log off;
+    }
+}

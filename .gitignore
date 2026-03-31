@@ -1,5 +1,6 @@
 target/
 voc/
+showit/
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
