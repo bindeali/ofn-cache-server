@@ -21,8 +21,7 @@ import java.util.Objects;
 public class AppEntry {
     public static void main(String[] args) {
         List<String> rdfExtensions = Arrays.asList("ttl", "jsonld");
-        String folderPath = "";
-        File folder = new File(folderPath);
+        File folder = new File(".");
         Dataset ds = DatasetFactory.create();
         for (final File file : Objects.requireNonNull(folder.listFiles())) {
             String extension = FilenameUtils.getExtension(file.getAbsolutePath());
@@ -43,6 +42,7 @@ public class AppEntry {
         ds.setDefaultModel(ds.getUnionModel());
         FusekiLogging.setLogging();
         FusekiServer server = FusekiServer.create()
+                .port(3330)
                 .add("/ds", ds, false)
                 .enableCors(true)
                 .build();
