@@ -13,6 +13,9 @@ COPY pom.xml /usr/src/app
 RUN /opt/apache-maven-3.9.15/bin/mvn -B -f /usr/src/app/pom.xml clean package
 
 FROM base
+WORKDIR /usr/app
 COPY --from=build /usr/src/app/target/ofn-cache-server-1.0-SNAPSHOT.jar /usr/app/app.jar
+ENV OFN_LISTEN_ALL_INTERFACES=true
+USER 10001:10001
 EXPOSE 3330
 CMD ["java","-jar","/usr/app/app.jar"]

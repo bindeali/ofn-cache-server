@@ -5,4 +5,15 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "3330:3330"
+      - "127.0.0.1:3330:3330"
+    volumes:
+      - type: bind
+        source: ./vocabularies
+        target: /usr/app/vocabularies
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

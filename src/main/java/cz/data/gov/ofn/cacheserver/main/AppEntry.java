@@ -1,74 +1,79 @@
 package cz.data.gov.ofn.cacheserver.main;
 
-import org.apache.commons.io.FilenameUtils;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.jena.fuseki.main.FusekiServer;
 import org.apache.jena.fuseki.server.Operation;
 import org.apache.jena.fuseki.system.FusekiLogging;
-import org.apache.jena.query.Dataset;
+import org.apache.jena.query.ARQ;
 import org.apache.jena.query.DatasetFactory;
-import org.apache.jena.rdf.model.Model;
-import org.apache.jena.rdf.model.ResIterator;
-import org.apache.jena.rdf.model.Resource;
-import org.apache.jena.riot.RDFDataMgr;
-import org.apache.jena.vocabulary.OWL;
-import org.apache.jena.vocabulary.RDF;
-import org.apache.jena.vocabulary.SKOS;
+import org.eclipse.jetty.server.handler.SizeLimitHandler;
 
-import java.io.File;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Objects;
+import java.nio.file.Path;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 public class AppEntry {
-    public static void main(String[] args) {
-        List<String> rdfExtensions = Arrays.asList("ttl", "jsonld");
-        File folder = new File("./vocabularies");
-        List<File> files = new ArrayList<>(Objects.requireNonNull(Arrays.asList(folder.listFiles())));
-        for (int i = 0; i < files.size(); i++) {
-            File file = files.get(i);
-            if (file.isDirectory())
-                files.addAll(Arrays.asList(file.listFiles()));
-        }
-        Dataset ds = DatasetFactory.create();
-        for (final File file : files) {
-            String extension = FilenameUtils.getExtension(file.getAbsolutePath());
-            if (rdfExtensions.stream().noneMatch(a -> Objects.equals(a, extension)))
-                continue;
-            Model model = RDFDataMgr.loadModel(file.getAbsolutePath());
-            String graphName = "";
-            ResIterator resIterator = model.listResourcesWithProperty(RDF.type, OWL.Ontology);
-            while (resIterator.hasNext()) {
-                Resource resource = resIterator.nextResource();
-                graphName = resource.getURI();
-            }
-            if (graphName.isEmpty()) {
-                resIterator = model.listResourcesWithProperty(RDF.type, SKOS.ConceptScheme);
-                while (resIterator.hasNext()) {
-                    Resource resource = resIterator.nextResource();
-                    graphName = resource.getURI();
-                }
-            }
-            if (graphName.isEmpty()) {
-                System.out.println("Vocabulary not found in " + file.getName());
-                continue;
-            }
-            ds.addNamedModel(graphName, model);
-        }
-        ds.setDefaultModel(ds.getUnionModel());
-        FusekiLogging.setLogging();
-        FusekiServer server = FusekiServer.create()
-                .port(3330)
-                .addDataset("/sparql", ds.asDatasetGraph())
-                .addOperation("/sparql", Operation.Query)
-                .enableCors(true)
-                .build();
-        server.start();
+    private static final int MAX_REQUEST_BYTES = 64 * 1024;
+    private static final int MAX_CONCURRENT_REQUESTS = 4;
+    private static final int MAX_REQUESTS_PER_SECOND = 20;
+    private static final long QUERY_TIMEOUT_MS = 10_000;
 
-        Iterator<Resource> it = ds.listModelNames();
-        while (it.hasNext())
-            System.out.println(it.next().getURI());
-        System.out.println("Server started");
+    public static void main(String[] args) throws Exception {
+        FusekiLogging.setLogging();
+        var dataset = DatasetFactory.create();
+        VocabularyLoader.load(Path.of("vocabularies"), dataset);
+        dataset.setDefaultModel(dataset.getUnionModel());
+
+        ARQ.globalServiceAllowed = false;
+        dataset.getContext().set(ARQ.httpServiceAllowed, false);
+        dataset.getContext().set(ARQ.queryTimeout, Long.toString(QUERY_TIMEOUT_MS));
+
+        var requests = new Semaphore(MAX_CONCURRENT_REQUESTS);
+        var rate = new RequestRate();
+        var server = FusekiServer.create()
+                .port(3330)
+                .loopback(!Boolean.parseBoolean(System.getenv("OFN_LISTEN_ALL_INTERFACES")))
+                .addDataset("/sparql", dataset.asDatasetGraph())
+                .addOperation("/sparql", Operation.Query)
+                .addFilter("/*", (request, response, chain) -> {
+                    var http = (HttpServletResponse) response;
+                    if (!rate.allow() || !requests.tryAcquire()) {
+                        http.setHeader("Retry-After", "1");
+                        http.sendError(429, "Too many requests");
+                        return;
+                    }
+                    try {
+                        chain.doFilter(request, response);
+                    } finally {
+                        requests.release();
+                    }
+                })
+                .build();
+
+        // Bound streamed bodies as well as requests that declare a length.
+        var jetty = server.getJettyServer();
+        var sizeLimit = new SizeLimitHandler(MAX_REQUEST_BYTES, -1);
+        var handler = jetty.getHandler();
+        jetty.setHandler(sizeLimit);
+        sizeLimit.setHandler(handler);
+        server.start();
+    }
+
+    private static final class RequestRate {
+        private long windowStart = System.nanoTime();
+        private int requestCount;
+
+        synchronized boolean allow() {
+            long now = System.nanoTime();
+            if (now - windowStart >= TimeUnit.SECONDS.toNanos(1)) {
+                windowStart = now;
+                requestCount = 0;
+            }
+            if (requestCount >= MAX_REQUESTS_PER_SECOND) {
+                return false;
+            }
+            requestCount++;
+            return true;
+        }
     }
 }
